@@ -12,7 +12,7 @@
 extern "C" {
 #endif
 
-#define TIKV_EMBED_ABI_VERSION 4
+#define TIKV_EMBED_ABI_VERSION 5
 
 // Returns the compiled C ABI version (TIKV_EMBED_ABI_VERSION). Callers must
 // assert this matches their expected version before registering callbacks or
@@ -54,7 +54,11 @@ uint64_t tikv_embed_store_id(void);
 // - resolved_locks_len must be <= 4 (larger values return TIKV_EMBED_WOULD_BLOCK).
 // - api_version supports APIVersion V1 (0) and V2 (2); when has_keyspace_id != 0,
 //   keyspace_id sets kvrpcpb.Context.keyspace_id.
-// - Context fields not represented here (such as committed_locks, stale_read,
+// - stale_read sets kvrpcpb.Context.stale_read; the read ts is the request's
+//   version. Only tikv_embed_get_sync / tikv_embed_batch_get_sync serve it
+//   (from the local replica when the read ts is covered by its safe-ts); the
+//   other calls fall back when it is set.
+// - Context fields not represented here (such as committed_locks,
 //   replica_read, trace_id, txn_source, disk_full_opt, or is_retry_request)
 //   must fall back to tikv_embed_submit when set.
 // - out_buf must not alias any input buffer.
@@ -86,6 +90,7 @@ typedef struct {
   uint8_t record_scan_stat;
   uint8_t resolved_locks_len;
   uint8_t has_keyspace_id;
+  uint8_t stale_read;
 } tikv_embed_ctx_t;
 
 // Flat response metadata returned by zero-protobuf synchronous C ABI calls

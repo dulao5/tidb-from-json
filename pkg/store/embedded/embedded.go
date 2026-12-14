@@ -406,6 +406,7 @@ func fillFastContext(ctx context.Context, c *kvrpcpb.Context, out *C.tikv_embed_
 		record_scan_stat:          boolToU8(c.RecordScanStat),
 		resolved_locks_len:        C.uint8_t(len(c.ResolvedLocks)),
 		has_keyspace_id:           hasKeyspaceID,
+		stale_read:                boolToU8(c.StaleRead),
 	}
 	return c.RequestSource, rgName, true
 }
@@ -416,11 +417,17 @@ func inspectFastContextForTest(ctx context.Context, c *kvrpcpb.Context) (apiVer 
 	return int32(out.api_version), uint32(out.keyspace_id), out.has_keyspace_id != 0, reqSrc, rgName, ok
 }
 
+func inspectFastContextStaleReadForTest(ctx context.Context, c *kvrpcpb.Context) (staleRead bool, ok bool) {
+	var out C.tikv_embed_ctx_t
+	_, _, ok = fillFastContext(ctx, c, &out)
+	return out.stale_read != 0, ok
+}
+
 // CallGetSync executes a point Get synchronously over the zero-protobuf C ABI
 // directly on the calling OS thread (zero thread hops, single RocksDB lookup).
 // When handled is false, the caller falls back to the protobuf local path.
 func (s *Store) CallGetSync(ctx context.Context, reqCtx *kvrpcpb.Context, req *kvrpcpb.GetRequest) (*kvrpcpb.GetResponse, bool, error) {
-	if req == nil || !canUseFastContext(reqCtx) {
+	if req == nil || !canUseFastReadContext(reqCtx) {
 		return nil, false, nil
 	}
 	if err := ctx.Err(); err != nil {
@@ -682,7 +689,7 @@ func (s *Store) CallGetDirectSync(ctx context.Context, req *tikv.LocalDirectGetR
 // CallBatchGetSync executes a BatchGet synchronously over the zero-protobuf C ABI.
 // When handled is false, the caller falls back to the protobuf local path.
 func (s *Store) CallBatchGetSync(ctx context.Context, reqCtx *kvrpcpb.Context, req *kvrpcpb.BatchGetRequest) (*kvrpcpb.BatchGetResponse, bool, error) {
-	if req == nil || !canUseFastContext(reqCtx) {
+	if req == nil || !canUseFastReadContext(reqCtx) {
 		return nil, false, nil
 	}
 	if err := ctx.Err(); err != nil {

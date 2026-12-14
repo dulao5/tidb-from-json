@@ -99,6 +99,16 @@ func TestFillFastContextAPIV2AndKeyspace(t *testing.T) {
 	require.True(t, ok)
 	require.False(t, hasKsID)
 	require.EqualValues(t, 0, ksID)
+
+	// StaleRead is propagated to tikv_embed_ctx_t.stale_read.
+	staleRead, ok := inspectFastContextStaleReadForTest(context.Background(), noKsCtx)
+	require.True(t, ok)
+	require.False(t, staleRead)
+	staleCtx := validFastContext()
+	staleCtx.StaleRead = true
+	staleRead, ok = inspectFastContextStaleReadForTest(context.Background(), staleCtx)
+	require.True(t, ok)
+	require.True(t, staleRead)
 }
 
 func TestWaitPendingPrewriteSafetyContracts(t *testing.T) {
