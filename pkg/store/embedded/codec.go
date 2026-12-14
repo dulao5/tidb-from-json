@@ -31,7 +31,7 @@ import (
 
 // Result codes of the C ABI, see tikv_embed.h.
 const (
-	expectedABIVersion = 5
+	expectedABIVersion = 6
 
 	codeOK             = 0
 	codeUnavailable    = 1
@@ -110,21 +110,22 @@ type fastCopRespBundle struct {
 }
 
 // canUseFastContext reports whether a request with the Context can use the
-// zero-protobuf synchronous C ABI. Stale reads are rejected; only point reads
-// accept them, see canUseFastReadContext.
+// zero-protobuf synchronous C ABI. Stale and replica reads are rejected; only
+// point reads accept them, see canUseFastReadContext.
 func canUseFastContext(c *kvrpcpb.Context) bool {
 	return canUseFastContextImpl(c, false)
 }
 
 // canUseFastReadContext is canUseFastContext for Get / BatchGet, which also
-// accept stale reads. CSE serves a stale read on the calling thread when the
-// local replica's safe-ts covers the read ts, otherwise it returns
-// TIKV_EMBED_WOULD_BLOCK and the async path replies DataIsNotReady.
+// accept stale and replica (follower) reads. CSE serves them on the calling
+// thread when the local replica's safe-ts or follower read cache covers the
+// read ts. Otherwise it returns TIKV_EMBED_WOULD_BLOCK and the async path
+// replies DataIsNotReady (stale read) or does a read index (replica read).
 func canUseFastReadContext(c *kvrpcpb.Context) bool {
 	return canUseFastContextImpl(c, true)
 }
 
-func canUseFastContextImpl(c *kvrpcpb.Context, allowStaleRead bool) bool {
+func canUseFastContextImpl(c *kvrpcpb.Context, allowReadTsRead bool) bool {
 	if c == nil || c.Peer == nil || c.Peer.IsWitness || c.RegionEpoch == nil {
 		return false
 	}
@@ -143,10 +144,10 @@ func canUseFastContextImpl(c *kvrpcpb.Context, allowStaleRead bool) bool {
 	// KeyspaceName, and blocking lock waits or slow/deadline Coprocessor calls
 	// fall back to async with the full Context intact. When TopSQL is enabled,
 	// fall back so resource metering records local KV work.
-	if c.StaleRead && !allowStaleRead {
+	if (c.StaleRead || c.ReplicaRead) && !allowReadTsRead {
 		return false
 	}
-	if c.ReplicaRead || c.IsRetryRequest ||
+	if c.IsRetryRequest ||
 		c.DiskFullOpt != 0 ||
 		c.TraceContext != nil ||
 		(len(c.ResourceGroupTag) != 0 && topsqlstate.TopSQLEnabled()) ||

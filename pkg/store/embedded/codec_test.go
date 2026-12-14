@@ -92,9 +92,9 @@ func TestCanUseFastContextAndCopRequest(t *testing.T) {
 	identityCtx.Keyspace = &kvrpcpb.Context_KeyspaceIdentity{}
 	require.False(t, canUseFastContext(identityCtx))
 
-	// Stale reads are only admitted for Get / BatchGet (canUseFastReadContext);
-	// locks, prewrites and Coprocessor requests fall back. Replica reads and
-	// retries still fall back for reads too.
+	// Stale and replica reads are only admitted for Get / BatchGet
+	// (canUseFastReadContext); locks, prewrites and Coprocessor requests fall
+	// back. Retries and traced requests still fall back for reads too.
 	require.True(t, canUseFastReadContext(ctx))
 	staleCtx := validFastContext()
 	staleCtx.StaleRead = true
@@ -103,7 +103,13 @@ func TestCanUseFastContextAndCopRequest(t *testing.T) {
 	require.False(t, canUseFastCopRequest(staleCtx, &coprocessor.Request{Tp: 103}))
 	replicaCtx := validFastContext()
 	replicaCtx.ReplicaRead = true
-	require.False(t, canUseFastReadContext(replicaCtx))
+	require.False(t, canUseFastContext(replicaCtx))
+	require.True(t, canUseFastReadContext(replicaCtx))
+	require.False(t, canUseFastCopRequest(replicaCtx, &coprocessor.Request{Tp: 103}))
+	replicaRetryCtx := validFastContext()
+	replicaRetryCtx.ReplicaRead = true
+	replicaRetryCtx.IsRetryRequest = true
+	require.False(t, canUseFastReadContext(replicaRetryCtx))
 	staleRetryCtx := validFastContext()
 	staleRetryCtx.StaleRead = true
 	staleRetryCtx.IsRetryRequest = true

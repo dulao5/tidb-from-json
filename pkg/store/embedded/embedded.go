@@ -407,6 +407,7 @@ func fillFastContext(ctx context.Context, c *kvrpcpb.Context, out *C.tikv_embed_
 		resolved_locks_len:        C.uint8_t(len(c.ResolvedLocks)),
 		has_keyspace_id:           hasKeyspaceID,
 		stale_read:                boolToU8(c.StaleRead),
+		replica_read:              boolToU8(c.ReplicaRead),
 	}
 	return c.RequestSource, rgName, true
 }
@@ -421,6 +422,12 @@ func inspectFastContextStaleReadForTest(ctx context.Context, c *kvrpcpb.Context)
 	var out C.tikv_embed_ctx_t
 	_, _, ok = fillFastContext(ctx, c, &out)
 	return out.stale_read != 0, ok
+}
+
+func inspectFastContextReplicaReadForTest(ctx context.Context, c *kvrpcpb.Context) (replicaRead bool, ok bool) {
+	var out C.tikv_embed_ctx_t
+	_, _, ok = fillFastContext(ctx, c, &out)
+	return out.replica_read != 0, ok
 }
 
 // CallGetSync executes a point Get synchronously over the zero-protobuf C ABI
