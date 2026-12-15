@@ -92,6 +92,33 @@ func TestCanUseFastContextAndCopRequest(t *testing.T) {
 	identityCtx.Keyspace = &kvrpcpb.Context_KeyspaceIdentity{}
 	require.False(t, canUseFastContext(identityCtx))
 
+	// Stale and replica reads are only admitted for Get / BatchGet
+	// (canUseFastReadContext); locks, prewrites and Coprocessor requests fall
+	// back. Retries and traced requests still fall back for reads too.
+	require.True(t, canUseFastReadContext(ctx))
+	staleCtx := validFastContext()
+	staleCtx.StaleRead = true
+	require.False(t, canUseFastContext(staleCtx))
+	require.True(t, canUseFastReadContext(staleCtx))
+	require.False(t, canUseFastCopRequest(staleCtx, &coprocessor.Request{Tp: 103}))
+	replicaCtx := validFastContext()
+	replicaCtx.ReplicaRead = true
+	require.False(t, canUseFastContext(replicaCtx))
+	require.True(t, canUseFastReadContext(replicaCtx))
+	require.False(t, canUseFastCopRequest(replicaCtx, &coprocessor.Request{Tp: 103}))
+	replicaRetryCtx := validFastContext()
+	replicaRetryCtx.ReplicaRead = true
+	replicaRetryCtx.IsRetryRequest = true
+	require.False(t, canUseFastReadContext(replicaRetryCtx))
+	staleRetryCtx := validFastContext()
+	staleRetryCtx.StaleRead = true
+	staleRetryCtx.IsRetryRequest = true
+	require.False(t, canUseFastReadContext(staleRetryCtx))
+	staleTraceCtx := validFastContext()
+	staleTraceCtx.StaleRead = true
+	staleTraceCtx.TraceId = []byte("trace")
+	require.False(t, canUseFastReadContext(staleTraceCtx))
+
 	// Both unpaged and paged Coprocessor requests (including non-zero SchemaVer,
 	// ConnectionId, and ConnectionAlias set by TiDB SQL executors) are supported.
 	copReq := &coprocessor.Request{Tp: 103, SchemaVer: 54, ConnectionId: 7, ConnectionAlias: "sess1"}
