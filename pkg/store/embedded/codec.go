@@ -174,10 +174,23 @@ func canUseFastCopRequest(reqCtx *kvrpcpb.Context, req *coprocessor.Request) boo
 	if req == nil || req.Tp != 103 ||
 		len(req.Tasks) != 0 || len(req.VersionedRanges) != 0 || len(req.TableShardInfos) != 0 ||
 		req.IsTraceEnabled || (kerneltype.IsCSE() && req.MaxKeysRead != 0) ||
-		len(req.Ranges) > 512 || !canUseFastContext(reqCtx) {
+		len(req.Ranges) > 512 || !canUseFastCopContext(reqCtx) {
 		return false
 	}
 	return true
+}
+
+// canUseFastCopContext is canUseFastContext for Coprocessor requests. Under
+// -tags tidbone_cse it also admits stale reads: CSE serves them on the calling
+// thread when the local replica's safe-ts covers start_ts and otherwise returns
+// TIKV_EMBED_WOULD_BLOCK, so the async path answers DataIsNotReady. Replica
+// reads (and stale reads on the classic TiKV kernel, whose Coprocessor fast
+// path does not check safe-ts) still fall back.
+func canUseFastCopContext(c *kvrpcpb.Context) bool {
+	if c != nil && c.StaleRead && !c.ReplicaRead && kerneltype.IsCSE() {
+		return canUseFastContextImpl(c, true)
+	}
+	return canUseFastContext(c)
 }
 
 // decodeFastCopPayload decodes the payload returned by tikv_embed_cop_sync into

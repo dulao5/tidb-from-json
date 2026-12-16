@@ -101,7 +101,16 @@ func TestCanUseFastContextAndCopRequest(t *testing.T) {
 	staleCtx.StaleRead = true
 	require.False(t, canUseFastContext(staleCtx))
 	require.True(t, canUseFastReadContext(staleCtx))
-	require.False(t, canUseFastCopRequest(staleCtx, &coprocessor.Request{Tp: 103}))
+	// Stale Coprocessor reads take the fast path only on the CSE kernel.
+	require.Equal(t, kerneltype.IsCSE(), canUseFastCopRequest(staleCtx, &coprocessor.Request{Tp: 103}))
+	staleReplicaCtx := validFastContext()
+	staleReplicaCtx.StaleRead = true
+	staleReplicaCtx.ReplicaRead = true
+	require.False(t, canUseFastCopRequest(staleReplicaCtx, &coprocessor.Request{Tp: 103}))
+	staleCopRetryCtx := validFastContext()
+	staleCopRetryCtx.StaleRead = true
+	staleCopRetryCtx.IsRetryRequest = true
+	require.False(t, canUseFastCopRequest(staleCopRetryCtx, &coprocessor.Request{Tp: 103}))
 	replicaCtx := validFastContext()
 	replicaCtx.ReplicaRead = true
 	require.False(t, canUseFastContext(replicaCtx))
