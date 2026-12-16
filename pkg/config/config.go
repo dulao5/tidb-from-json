@@ -294,6 +294,12 @@ type Config struct {
 	// 2. 'zone' is a special key that indicates the DC location of this tidb-server. If it is set, the value for this
 	// key will be the default value of the session variable `txn_scope` for this tidb-server.
 	Labels map[string]string `toml:"labels" json:"labels"`
+	// ClosestReadLabels is the ordered list (coarse to fine, e.g. ["zone", "rack", "host"]) of label keys used
+	// by closest replica read (`tidb_replica_read` = `closest-replicas` / `closest-adaptive`) and stale read.
+	// The replica whose store matches the most leading labels of this tidb-server is preferred, e.g. a replica
+	// in the same host is preferred to one in the same zone, which is preferred to the leader in another zone.
+	// 'zone' is always the first level. Empty (default) means only 'zone' is used, which is the upstream behavior.
+	ClosestReadLabels []string `toml:"closest-read-labels" json:"closest-read-labels"`
 	// ErrorMessageExtensions appends configured suffixes to selected user-facing errors.
 	// Patterns should be anchored and specific because they are matched against every SQL error sent to clients.
 	ErrorMessageExtensions []ErrorMessageExtension `toml:"error-msg-extension" json:"error-msg-extension"`

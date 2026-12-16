@@ -18,6 +18,7 @@ import (
 	"encoding/json"
 	"reflect"
 
+	"github.com/pingcap/kvproto/pkg/metapb"
 	tikvcfg "github.com/tikv/client-go/v2/config"
 )
 
@@ -127,4 +128,27 @@ func flatten(flatMap map[string]any, nested any, prefix string) {
 // GetTxnScopeFromConfig extracts @@txn_scope value from the config.
 func GetTxnScopeFromConfig() string {
 	return tikvcfg.GetTxnScopeFromConfig()
+}
+
+// closestReadZoneLabelKey is the same as placement.DCLabelKey. It is duplicated here to avoid an import cycle.
+const closestReadZoneLabelKey = "zone"
+
+// GetClosestReadMatchLabels returns the store labels used to select the closest replica for a tidb-server
+// located in the given zone (read replica scope). The first label is always the zone; the following ones come
+// from `closest-read-labels`, taking values from this tidb-server's `labels`. The list stops at the first key
+// that this tidb-server does not have, because the labels are matched as a prefix (coarse to fine).
+func GetClosestReadMatchLabels(zone string) []*metapb.StoreLabel {
+	labels := []*metapb.StoreLabel{{Key: closestReadZoneLabelKey, Value: zone}}
+	cfg := GetGlobalConfig()
+	for _, key := range cfg.ClosestReadLabels {
+		if key == closestReadZoneLabelKey {
+			continue
+		}
+		v, ok := cfg.Labels[key]
+		if !ok || v == "" {
+			break
+		}
+		labels = append(labels, &metapb.StoreLabel{Key: key, Value: v})
+	}
+	return labels
 }
