@@ -1303,10 +1303,14 @@ func checkIndexLookUpPushDownSupported(ctx base.PlanContext, tblInfo *model.Tabl
 		unSupportedReason = "multi-valued index is not supported"
 	} else if !sessionVars.IsIsolation(ast.RepeatableRead) {
 		unSupportedReason = "transaction isolation level is not REPEATABLE-READ"
-	} else if sessionVars.GetReplicaRead() != kv.ReplicaReadLeader {
-		unSupportedReason = "only leader read is supported"
-	} else if sessionVars.TxnCtx.IsStaleness {
+	} else if sessionVars.TxnCtx.IsStaleness && !kerneltype.IsCSE() {
 		unSupportedReason = "stale read is not supported"
+	} else if !sessionVars.TxnCtx.IsStaleness && sessionVars.GetReplicaRead() != kv.ReplicaReadLeader {
+		// A stale read picks its replica by itself and ignores tidb_replica_read.
+		// On the CSE kernel a stale read looks up the rows that share the index
+		// entry's region in the same (local) replica snapshot, and leaves the
+		// others to TiDB.
+		unSupportedReason = "only leader read is supported"
 	} else if sessionVars.SnapshotTS != 0 {
 		unSupportedReason = "historical read is not supported"
 	} else if sessionVars.MaxKeysRead > 0 {
