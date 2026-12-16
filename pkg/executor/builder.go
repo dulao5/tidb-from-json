@@ -32,7 +32,6 @@ import (
 	"github.com/pingcap/failpoint"
 	"github.com/pingcap/kvproto/pkg/diagnosticspb"
 	"github.com/pingcap/kvproto/pkg/kvrpcpb"
-	"github.com/pingcap/kvproto/pkg/metapb"
 	"github.com/pingcap/tidb/pkg/config"
 	"github.com/pingcap/tidb/pkg/ddl"
 	"github.com/pingcap/tidb/pkg/ddl/placement"
@@ -2720,12 +2719,7 @@ func InitSnapshotWithSessCtx(snapshot kv.Snapshot, ctx sessionctx.Context, txnRe
 	snapshot.SetOption(kv.ExplicitRequestSourceType, sessVars.ExplicitRequestSourceType)
 
 	if replicaReadType.IsClosestRead() && txnReplicaReadType != kv.GlobalTxnScope {
-		snapshot.SetOption(kv.MatchStoreLabels, []*metapb.StoreLabel{
-			{
-				Key:   placement.DCLabelKey,
-				Value: txnReplicaReadType,
-			},
-		})
+		snapshot.SetOption(kv.MatchStoreLabels, config.GetClosestReadMatchLabels(txnReplicaReadType))
 	}
 }
 
@@ -5876,10 +5870,7 @@ func newClosestReadAdjuster(dctx *distsqlctx.DistSQLContext, req *kv.Request, ne
 	return func(req *kv.Request, copTaskCount int) bool {
 		// copTaskCount is the number of coprocessor requests
 		if int64(netDataSize/float64(copTaskCount)) >= dctx.ReplicaClosestReadThreshold {
-			req.MatchStoreLabels = append(req.MatchStoreLabels, &metapb.StoreLabel{
-				Key:   placement.DCLabelKey,
-				Value: config.GetTxnScopeFromConfig(),
-			})
+			req.MatchStoreLabels = append(req.MatchStoreLabels, config.GetClosestReadMatchLabels(config.GetTxnScopeFromConfig())...)
 			return true
 		}
 		// reset to read from leader when the data size is small.
@@ -6495,12 +6486,7 @@ func (b *executorBuilder) buildBatchPointGet(plan *physicalop.BatchPointGetPlan)
 func newReplicaReadAdjuster(ctx sessionctx.Context, avgRowSize float64) txnkv.ReplicaReadAdjuster {
 	return func(count int) (tikv.StoreSelectorOption, clientkv.ReplicaReadType) {
 		if int64(avgRowSize*float64(count)) >= ctx.GetSessionVars().ReplicaClosestReadThreshold {
-			return tikv.WithMatchLabels([]*metapb.StoreLabel{
-				{
-					Key:   placement.DCLabelKey,
-					Value: config.GetTxnScopeFromConfig(),
-				},
-			}), clientkv.ReplicaReadMixed
+			return tikv.WithMatchLabels(config.GetClosestReadMatchLabels(config.GetTxnScopeFromConfig())), clientkv.ReplicaReadMixed
 		}
 		// fallback to read from leader if the request is small
 		return nil, clientkv.ReplicaReadLeader

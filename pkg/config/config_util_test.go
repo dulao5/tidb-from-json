@@ -129,3 +129,29 @@ engines = ["tikv", "tiflash", "tidb"]
 	require.Equal(t, `"text"`, toJSONStr(flatMap["log.format"]))
 	require.Equal(t, `["tikv","tiflash","tidb"]`, toJSONStr(flatMap["isolation-read.engines"]))
 }
+
+func TestGetClosestReadMatchLabels(t *testing.T) {
+	restore := GetGlobalConfig()
+	defer StoreGlobalConfig(restore)
+
+	conf := *restore
+	conf.Labels = map[string]string{"zone": "z1", "rack": "r1", "host": "h1"}
+	conf.ClosestReadLabels = nil
+	StoreGlobalConfig(&conf)
+	labels := GetClosestReadMatchLabels("z1")
+	require.Len(t, labels, 1)
+	require.Equal(t, "zone", labels[0].Key)
+	require.Equal(t, "z1", labels[0].Value)
+
+	conf.ClosestReadLabels = []string{"zone", "rack", "host"}
+	StoreGlobalConfig(&conf)
+	labels = GetClosestReadMatchLabels("z1")
+	require.Len(t, labels, 3)
+	require.Equal(t, "rack", labels[1].Key)
+	require.Equal(t, "h1", labels[2].Value)
+
+	// stops at the first missing key.
+	conf.Labels = map[string]string{"zone": "z1", "host": "h1"}
+	StoreGlobalConfig(&conf)
+	require.Len(t, GetClosestReadMatchLabels("z1"), 1)
+}
